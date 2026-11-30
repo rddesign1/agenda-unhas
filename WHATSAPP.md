@@ -54,4 +54,5 @@ O token fica guardado só no Google (nas propriedades do script), nunca aparece 
 O cartão do WhatsApp no painel mostra o **último erro** que a Meta devolveu. Os mais comuns:
 - *Template name does not exist*: o modelo ainda não foi aprovado ou o nome está diferente.
 - *Recipient phone number not in allowed list*: no número de teste, cadastre o destino em "Para".
+- *Erro 130497 (Business account is restricted from messaging users in this country)*: o número de teste americano (+1 555) não entrega para o Brasil. A Meta aceita o envio, mas a mensagem falha (aparece em Configuração da API > Verifique webhooks de teste). Solução: cadastrar um número brasileiro próprio (passo 5).
 - *Error validating access token*: o token temporário venceu (24h). Gere outro ou use o definitivo.
