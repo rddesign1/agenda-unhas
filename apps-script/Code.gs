@@ -333,3 +333,10 @@ function adminTestWhats(pin, tel) {
   if (/^falhou/.test(res)) throw new Error('O WhatsApp recusou: ' + res.replace('falhou: ', ''));
   return { ok: true };
 }
+
+// Rode esta função uma vez no editor para autorizar o envio do WhatsApp.
+function autorizarWhats() {
+  ScriptApp.getProjectTriggers();
+  UrlFetchApp.fetch('https://graph.facebook.com/', { muteHttpExceptions: true });
+  return 'ok';
+}
