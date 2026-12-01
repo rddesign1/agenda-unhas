@@ -1,5 +1,8 @@
 {
   "cleanUrls": true,
+  "rewrites": [
+    { "source": "/:salao([A-Za-z0-9-]+)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",
