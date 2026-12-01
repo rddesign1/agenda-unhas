@@ -5,7 +5,6 @@
  */
 const TZ = 'America/Sao_Paulo';
 const COLS = ['id', 'criado_em', 'data', 'hora', 'duracao', 'servico', 'preco', 'cliente', 'telefone', 'status', 'obs', 'sinal', 'whatsapp'];
-const PIN_PADRAO = '1234';
 
 function doGet() {
   const cfg = getConfig_();
@@ -58,10 +57,119 @@ function toMin_(h) { const p = String(h).split(':'); return Number(p[0]) * 60 + 
 // Evita que textos digitados virem fórmula na planilha.
 function clean_(s, max) { s = String(s == null ? '' : s).trim().slice(0, max || 200); return /^[=+\-@]/.test(s) ? "'" + s : s; }
 
-function checkPin_(pin) {
-  const cfg = getConfig_();
-  const esperado = (cfg && cfg.pin) || PIN_PADRAO;
-  if (String(pin) !== String(esperado)) throw new Error('PIN incorreto.');
+/* ---------- Acesso da manicure (só quem pagou) ----------
+ * A aba "Acessos" da planilha diz quem pode entrar na área da manicure.
+ * Colunas: usuario | senha | nome | pago (SIM/NÃO) | valido_ate (dd/mm/aaaa, vazio = sem prazo) | observacao
+ * A senha digitada na planilha vira um código embaralhado no primeiro login (ninguém consegue ler depois).
+ * Para trocar a senha, é só apagar o código e digitar uma senha nova na célula.
+ */
+const ACESSO_COLS = ['usuario', 'senha', 'nome', 'pago', 'valido_ate', 'observacao'];
+const SESSAO_DIAS = 30;
+
+function acessosSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName('Acessos');
+  if (!sh) {
+    sh = sheet_('Acessos', ACESSO_COLS);
+    sh.getRange(2, 1, 1, ACESSO_COLS.length).setValues([['exemplo', '', 'Exemplo (pode apagar esta linha)', 'NÃO', '31/12/2026', 'Usuário e senha que você combinar com a manicure']]);
+    sh.setColumnWidth(6, 320);
+  }
+  return sh;
+}
+
+function acessos_() {
+  const sh = acessosSheet_();
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, ACESSO_COLS.length).getValues().map(function (r, i) {
+    const o = { _row: i + 2 };
+    ACESSO_COLS.forEach(function (c, j) { o[c] = r[j]; });
+    return o;
+  });
+}
+
+function norm_(s) { return String(s == null ? '' : s).trim().toLowerCase(); }
+function hash_(txt) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, txt, Utilities.Charset.UTF_8));
+}
+// Aceita data da planilha ou texto dd/mm/aaaa. Vazio = sem prazo.
+function validoAte_(v) {
+  if (v === '' || v == null) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+  const m = String(v).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(v).trim())) return String(v).trim();
+  return 'invalida';
+}
+function acessoLiberado_(a) {
+  if (!a) return 'Usuário não encontrado.';
+  if (!/^sim$/i.test(String(a.pago).trim())) return 'Acesso não liberado. Fale com o suporte do app para ativar sua assinatura.';
+  const v = validoAte_(a.valido_ate);
+  if (v === 'invalida') return 'Acesso com data de validade inválida. Fale com o suporte do app.';
+  if (v && v < today_()) return 'Sua assinatura venceu. Fale com o suporte do app para renovar.';
+  return '';
+}
+function fmtValido_(a) { const v = validoAte_(a.valido_ate); return v && v !== 'invalida' ? v.split('-').reverse().join('/') : ''; }
+
+function managerLogin(usuario, senha) {
+  const u = norm_(usuario);
+  senha = String(senha == null ? '' : senha);
+  if (!u || !senha) throw new Error('Digite o usuário e a senha.');
+  const cache = CacheService.getScriptCache(), ck = 'tent_' + hash_(u).slice(0, 20);
+  const tent = Number(cache.get(ck) || 0);
+  if (tent >= 5) throw new Error('Muitas tentativas. Espere 15 minutos e tente de novo.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const a = acessos_().filter(function (x) { return norm_(x.usuario) === u; })[0];
+    const guardada = a ? String(a.senha || '') : '';
+    let ok = false;
+    if (a && guardada) {
+      if (/^sha256:/.test(guardada)) {
+        const p = guardada.split(':'); // sha256:sal:hash
+        ok = p.length === 3 && hash_(p[1] + senha) === p[2];
+      } else if (guardada === senha) {
+        ok = true;
+        const sal = Utilities.getUuid().slice(0, 8);
+        acessosSheet_().getRange(a._row, ACESSO_COLS.indexOf('senha') + 1).setValue('sha256:' + sal + ':' + hash_(sal + senha));
+      }
+    }
+    if (!ok) { cache.put(ck, String(tent + 1), 900); throw new Error('Usuário ou senha incorretos.'); }
+    const motivo = acessoLiberado_(a);
+    if (motivo) throw new Error(motivo);
+    cache.remove(ck);
+    const props = PropertiesService.getScriptProperties(), agora = Date.now();
+    // Limpa sessões vencidas.
+    const all = props.getProperties();
+    Object.keys(all).forEach(function (k) {
+      if (k.indexOf('SESS_') !== 0) return;
+      try { if (JSON.parse(all[k]).exp < agora) props.deleteProperty(k); } catch (e) { props.deleteProperty(k); }
+    });
+    const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    props.setProperty('SESS_' + token, JSON.stringify({ u: u, exp: agora + SESSAO_DIAS * 864e5 }));
+    return { token: token, nome: String(a.nome || a.usuario), validoAte: fmtValido_(a) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function managerLogout(token) {
+  if (/^[a-f0-9]{64}$/.test(String(token))) PropertiesService.getScriptProperties().deleteProperty('SESS_' + token);
+  return { ok: true };
+}
+
+// Confere a sessão E se o acesso continua pago (se você marcar NÃO na planilha, ela sai na hora).
+function checkPin_(token) {
+  const msg = 'Sua sessão expirou. Entre de novo.';
+  if (!/^[a-f0-9]{64}$/.test(String(token))) throw new Error(msg);
+  const props = PropertiesService.getScriptProperties();
+  let s = null;
+  try { s = JSON.parse(props.getProperty('SESS_' + token)); } catch (e) {}
+  if (!s || s.exp < Date.now()) { props.deleteProperty('SESS_' + token); throw new Error(msg); }
+  const a = acessos_().filter(function (x) { return norm_(x.usuario) === s.u; })[0];
+  const motivo = acessoLiberado_(a);
+  if (motivo) { props.deleteProperty('SESS_' + token); throw new Error(motivo); }
+  return a;
 }
 
 function overlaps_(data, hora, dur) {
@@ -78,10 +186,11 @@ function append_(o) {
 }
 
 /* ---------- API para o app hospedado fora do Google (ex.: Vercel) ---------- */
-const API_FNS = ['getPublic', 'book', 'getMine', 'adminLogin', 'adminSaveConfig', 'adminSetStatus', 'adminSetSinal',
+const API_FNS = ['getPublic', 'book', 'getMine', 'managerLogin', 'managerLogout', 'adminLogin', 'adminSaveConfig', 'adminSetStatus', 'adminSetSinal',
   'adminBlock', 'adminUnblock', 'adminAddPhoto', 'adminRemovePhoto', 'adminSetWhats', 'adminTestWhats'];
 const API_IMPL = {
   getPublic: function (a) { return getPublic(); }, book: function (a) { return book(a[0]); }, getMine: function (a) { return getMine(a[0]); },
+  managerLogin: function (a) { return managerLogin(a[0], a[1]); }, managerLogout: function (a) { return managerLogout(a[0]); },
   adminLogin: function (a) { return adminLogin(a[0]); }, adminSaveConfig: function (a) { return adminSaveConfig(a[0], a[1]); },
   adminSetStatus: function (a) { return adminSetStatus(a[0], a[1], a[2]); }, adminSetSinal: function (a) { return adminSetSinal(a[0], a[1], a[2]); },
   adminBlock: function (a) { return adminBlock(a[0], a[1]); }, adminUnblock: function (a) { return adminUnblock(a[0], a[1]); },
@@ -153,20 +262,25 @@ function getMine(tel) {
     .map(function (r) { return { id: r.id, data: r.data, hora: r.hora, duracao: r.duracao, servico: r.servico, preco: r.preco, status: r.status, sinal: r.sinal }; });
 }
 
-/* ---------- Manicure (protegido por PIN) ---------- */
+/* ---------- Manicure (protegido pelo login da aba Acessos) ---------- */
 
 function adminLogin(pin) {
-  checkPin_(pin);
+  const a = checkPin_(pin);
   const from = daysAgo_(120);
+  const cfg = getConfig_();
+  if (cfg) delete cfg.pin;
   return {
-    config: getConfig_(), url: ScriptApp.getService().getUrl(), fotos: fotos_(), whats: waStatus_(),
+    acesso: { nome: String(a.nome || a.usuario), validoAte: fmtValido_(a) },
+    config: cfg, url: ScriptApp.getService().getUrl(), fotos: fotos_(), whats: waStatus_(),
     bookings: rows_().filter(function (r) { return r.data >= from; }).map(strip_)
   };
 }
 
 function adminSaveConfig(pin, cfg) {
   checkPin_(pin);
-  const s = JSON.stringify(cfg || {});
+  cfg = cfg || {};
+  delete cfg.pin;
+  const s = JSON.stringify(cfg);
   if (s.length > 48000) throw new Error('A configuração ficou grande demais (provavelmente a logo). Use uma imagem menor.');
   sheet_('Config').getRange('A1').setValue(s);
   return { ok: true };
@@ -332,6 +446,26 @@ function adminTestWhats(pin, tel) {
   const res = waSend_('confirmacao', { cliente: 'Teste', servico: 'Teste de mensagem', data: amanha, hora: '10:00', telefone: t });
   if (/^falhou/.test(res)) throw new Error('O WhatsApp recusou: ' + res.replace('falhou: ', ''));
   return { ok: true };
+}
+
+/* ---------- Deixar o app em branco (modelo para vender) ----------
+ * Rode UMA VEZ no editor do Apps Script. Não apaga nada: copia a configuração, as fotos e os
+ * agendamentos atuais para abas "Backup ..." e deixa o app com os textos "Preencha aqui".
+ * O WhatsApp automático (token e número) continua como está.
+ */
+function prepararModelo() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const quando = Utilities.formatDate(new Date(), TZ, 'dd-MM HH.mm');
+  ['Config', 'Fotos', 'Agendamentos'].forEach(function (n) {
+    const sh = ss.getSheetByName(n);
+    if (!sh || sh.getLastRow() < 1) return;
+    const cp = sh.copyTo(ss).setName('Backup ' + n + ' ' + quando);
+    cp.hideSheet();
+    if (n === 'Config') sh.getRange('A1').clearContent();
+    else if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).clearContent();
+  });
+  acessosSheet_();
+  return 'Pronto: app em branco. Os dados antigos estão nas abas ocultas "Backup ... ' + quando + '".';
 }
 
 // Rode esta função uma vez no editor para autorizar o envio do WhatsApp.

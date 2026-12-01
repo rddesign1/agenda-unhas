@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script src="/config.js"></script>
-<meta name="app-build" content="27/11 09:55">
+<meta name="app-build" content="01/12 13:26">
 <title>Agenda do Salão</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
@@ -476,13 +476,14 @@ html.is-busy .busybar{opacity:1;transition-delay:.25s}
 <div class="toast" id="toast" hidden></div>
 
 <script>
-/* ====== Configuração de exemplo (vale até a manicure salvar a dela no painel) ====== */
+/* ====== Modelo em branco (vale até a manicure salvar os dados dela no painel) ======
+   Os textos "Preencha aqui" aparecem como dica nos campos do painel e somem quando ela salva. */
 const DEFAULT_CONFIG = {
-  nome: 'Studio Exemplo Nails',
-  descricao: 'Manicure, pedicure e unhas em gel',
-  endereco: 'Rua Exemplo, 123 · Centro',
-  whatsapp: '11999999999',
-  instagram: '@studioexemplo',
+  nome: 'Nome do seu salão',
+  descricao: 'Preencha aqui uma frase curta sobre o salão',
+  endereco: 'Preencha aqui o endereço do salão',
+  whatsapp: '',
+  instagram: 'Preencha aqui o seu @ do Instagram',
   cor: '#A8506A',
   logo: '',
   servicos: [
@@ -508,21 +509,24 @@ const DEFAULT_CONFIG = {
   antecedenciaHoras: 2,
   diasAFrente: 21,
   politica: 'Cancelamento ou remarcação com até 24h de antecedência: o sinal vira crédito para o próximo horário. Faltas sem aviso perdem o sinal. Atrasos acima de 15 min podem precisar ser remarcados.',
-  cobrarSinal: true,
+  cobrarSinal: false,
   sinalTipo: 'percent', // 'percent' ou 'fixo'
   sinalValor: 30,
   pixTipo: 'telefone', // 'telefone', 'cpf', 'email', 'aleatoria'
-  pixChave: '11999999999',
-  pixNome: 'Studio Exemplo',
-  pixCidade: 'Sao Paulo',
+  pixChave: '',
+  pixNome: '',
+  pixCidade: '',
   diasRetorno: 21,
-  profissional: 'Juliana',
-  sobre: 'Oi! Sou a Juliana, manicure há 8 anos. Aqui você é atendida com hora marcada, sem pressa e com todo o cuidado: material esterilizado, lixas descartáveis e aquele papo bom enquanto suas unhas ficam prontas. (texto de exemplo, edite no painel)',
-  diferenciais: ['Hora marcada, sem espera', 'Material esterilizado e lixas descartáveis', 'Sinal pelo Pix, o resto no dia'],
-  pagamentos: 'Pix, dinheiro, débito e crédito',
-  depoimentos: [],
-  pin: '1234'
+  profissional: 'Seu nome',
+  sobre: 'Preencha aqui um texto sobre você: há quanto tempo trabalha com unhas, como é o atendimento e o que deixa o seu espaço especial.',
+  diferenciais: ['Preencha aqui o seu 1º diferencial', 'Preencha aqui o seu 2º diferencial', 'Preencha aqui o seu 3º diferencial'],
+  pagamentos: 'Preencha aqui as formas de pagamento',
+  depoimentos: []
 };
+// Campo ainda com o texto "Preencha aqui": no painel aparece vazio, com o texto como dica.
+const isPH = (v, d) => v === d && v !== '';
+const fv = (c, k) => isPH(c[k], DEFAULT_CONFIG[k]) ? '' : (c[k] == null ? '' : c[k]);
+const fph = k => DEFAULT_CONFIG[k] ? ` placeholder="${esc(DEFAULT_CONFIG[k])}"` : '';
 
 /* ====== Utilidades ====== */
 const $ = (s, el = document) => el.querySelector(s);
@@ -568,7 +572,7 @@ function pixPayload(c, valor, txid) {
 const sinalDe = (c, preco) => { if (!c.cobrarSinal || !c.pixChave) return 0; const p = Number(preco) || 0; const v = Number(c.sinalValor) || 0; return Math.round((c.sinalTipo === 'fixo' ? Math.min(v, p) : p * v / 100) * 100) / 100; };
 async function copyText(text, el) { try { await navigator.clipboard.writeText(text); toast('Copiado'); } catch (e) { if (el) { el.focus(); el.select(); } toast('Selecione e copie o código'); } }
 function lightbox(src) { const d = document.createElement('div'); d.className = 'lightbox'; d.setAttribute('role', 'dialog'); const i = document.createElement('img'); i.src = src; i.alt = 'Foto do trabalho'; d.appendChild(i); d.onclick = () => d.remove(); document.body.appendChild(d); }
-const PINKEY = 'agenda-pin';
+const PINKEY = 'agenda-sessao';
 const memo = { get() { try { return localStorage.getItem(PINKEY); } catch (e) { return null; } }, set(v) { try { v ? localStorage.setItem(PINKEY, v) : localStorage.removeItem(PINKEY); } catch (e) {} } };
 const initials = n => String(n || '?').split(/\s+/).filter(w => /^\p{L}/u.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 
@@ -628,15 +632,16 @@ const Demo = (() => {
     return mem; };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) {} };
   function seed() { return { config: null, bookings: [], fotos: [] }; }
-  const pin = () => (load().config && load().config.pin) || DEFAULT_CONFIG.pin;
-  const check = p => { if (String(p) !== String(pin())) throw new Error('PIN incorreto.'); };
+  const check = p => { if (p !== 'demo-sessao') throw new Error('Sua sessão expirou. Entre de novo.'); };
   const overlaps = (data, hora, d) => load().bookings.some(b => b.data === data && b.status !== 'cancelado' && toMin(hora) < toMin(b.hora) + Number(b.duracao) && toMin(hora) + Number(d) > toMin(b.hora));
   const id = () => Math.random().toString(36).slice(2, 10);
   return {
     getPublic() { const s = load(); const c = s.config ? Object.assign({}, s.config) : null; if (c) delete c.pin; const t = dk(new Date()); return { config: c, fotos: s.fotos || [], busy: s.bookings.filter(b => b.data >= t && b.status !== 'cancelado').map(b => ({ data: b.data, hora: b.hora, duracao: b.duracao })) }; },
     book(p) { if (overlaps(p.data, p.hora, p.duracao)) throw new Error('Esse horário acabou de ser reservado. Escolha outro, por favor.'); const i = id(); const c = load().config || DEFAULT_CONFIG; load().bookings.push(Object.assign({ id: i, criado_em: new Date().toISOString(), status: 'agendado', sinal: c.cobrarSinal ? 'pendente' : '' }, p, { telefone: digits(p.telefone) })); save(); return { ok: true, id: i }; },
     getMine(tel) { const t = digits(tel); return load().bookings.filter(b => digits(b.telefone) === t && b.status !== 'bloqueado').map(b => ({ id: b.id, data: b.data, hora: b.hora, duracao: b.duracao, servico: b.servico, preco: b.preco, status: b.status, sinal: b.sinal || '' })); },
-    adminLogin(p) { check(p); return { config: load().config, bookings: load().bookings, fotos: load().fotos || [], url: '' }; },
+    managerLogin(u, s) { if (String(u).trim().toLowerCase() !== 'demo' || s !== 'demo') throw new Error('Usuário ou senha incorretos.'); return { token: 'demo-sessao', nome: 'Demonstração', validoAte: '' }; },
+    managerLogout() { return { ok: true }; },
+    adminLogin(p) { check(p); return { acesso: { nome: 'Demonstração', validoAte: '' }, config: load().config, bookings: load().bookings, fotos: load().fotos || [], url: '' }; },
     adminSetSinal(p, i, v) { check(p); const b = load().bookings.find(x => x.id === i); if (b) b.sinal = v; save(); return { ok: true }; },
     adminAddPhoto(p, img) { check(p); const s = load(); s.fotos = s.fotos || []; if (s.fotos.length >= 12) throw new Error('Limite de 12 fotos. Remova uma para adicionar outra.'); s.fotos.push({ id: id(), img }); save(); return { ok: true, fotos: s.fotos }; },
     adminSetWhats(p, w) { check(p); throw new Error('No modo demonstração o WhatsApp automático não funciona.'); },
@@ -654,7 +659,7 @@ let cfg = DEFAULT_CONFIG, busy = [], fotos = [], sel = { svc: null, data: null, 
 let admin = { pin: null, bookings: [], fotos: [], url: '', tab: 'agenda', day: dk(new Date()), draft: null };
 
 function demoBanner() {
-  return IS_LIVE ? '' : `<div class="banner"><b>Demonstração:</b> salva só neste aparelho. Painel da manicure: PIN <b>1234</b>.</div>`;
+  return IS_LIVE ? '' : `<div class="banner"><b>Demonstração:</b> salva só neste aparelho. Área da manicure: usuário <b>demo</b>, senha <b>demo</b>.</div>`;
 }
 
 /* ====== Cálculo de horários livres ====== */
@@ -1087,9 +1092,10 @@ function renderLogin() {
     </div>
     <div class="login-card stack">
       <h1 style="font-size:1.5rem">Entrar no painel</h1>
-      <p class="muted" style="margin:0">Digite o PIN para ver a agenda e configurar o salão.</p>
+      <p class="muted" style="margin:0">Use o usuário e a senha que você recebeu ao assinar o app.</p>
       <form id="lf" class="stack">
-        <label>PIN<input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12"></label>
+        <label>Usuário<input id="usr" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="60"></label>
+        <label>Senha<input id="pin" type="password" autocomplete="current-password" maxlength="60"></label>
         <div class="err" id="lErr" hidden></div>
         <button class="btn block">Entrar</button>
       </form>
@@ -1097,18 +1103,24 @@ function renderLogin() {
     </div>`;
   $('#back').onclick = () => renderClient();
   const saved = memo.get();
-  if (saved) { ACT_BTN = $('#lf button'); ACT_T = Date.now(); admin.pin = saved; adminReload().then(renderAdmin).catch(() => { memo.set(null); admin.pin = null; $('#pin').focus(); }); }
-  else $('#pin').focus();
+  const showErr = m => { $('#lErr').textContent = m; $('#lErr').hidden = false; };
+  if (saved) { ACT_BTN = $('#lf button'); ACT_T = Date.now(); admin.pin = saved; adminReload().then(renderAdmin).catch(er => { memo.set(null); admin.pin = null; if (!/sessão expirou/.test(er.message)) showErr(er.message); $('#usr').focus(); }); }
+  else $('#usr').focus();
   $('#lf').onsubmit = async e => {
-    e.preventDefault(); const pin = $('#pin').value;
-    try { admin.pin = pin; await adminReload(); memo.set(pin); renderAdmin(); }
-    catch (er) { $('#lErr').textContent = er.message; $('#lErr').hidden = false; admin.pin = null; }
+    e.preventDefault(); $('#lErr').hidden = true;
+    try {
+      const r = await call('managerLogin', $('#usr').value, $('#pin').value);
+      admin.pin = r.token; await adminReload(); memo.set(r.token); renderAdmin();
+    } catch (er) {
+      admin.pin = null;
+      showErr(/Função desconhecida/.test(er.message) ? 'O servidor da agenda ainda não foi atualizado para o novo login. Fale com o suporte do app.' : er.message);
+    }
   };
 }
 
 async function adminReload() {
   const r = await call('adminLogin', admin.pin);
-  admin.bookings = r.bookings || []; admin.fotos = r.fotos || []; admin.url = r.url || ''; admin.whats = r.whats || null;
+  admin.bookings = r.bookings || []; admin.fotos = r.fotos || []; admin.url = r.url || ''; admin.whats = r.whats || null; admin.acesso = r.acesso || null;
   cfg = Object.assign({}, DEFAULT_CONFIG, r.config || {}); applyBrand(cfg.cor);
 }
 
@@ -1134,7 +1146,7 @@ function renderAdmin() {
       ${[['agenda', 'Agenda', IC.cal], ['retorno', 'Retorno', IC.undo], ['config', 'Meu salão', IC.shop]].map(([k, l, i]) => `<button data-tab="${k}" aria-current="${admin.tab === k ? 'page' : 'false'}">${i}<span>${l}</span></button>`).join('')}
     </nav>`;
   window.scrollTo(0, 0); animTabbar();
-  $('#sair').onclick = async () => { memo.set(null); admin = { pin: null, bookings: [], fotos: [], url: '', tab: 'agenda', day: dk(new Date()), draft: null }; await loadPublic(); view = 'home'; renderClient(); };
+  $('#sair').onclick = async () => { const tk = admin.pin; memo.set(null); if (tk) rawCall('managerLogout', tk).catch(() => {}); admin = { pin: null, bookings: [], fotos: [], url: '', tab: 'agenda', day: dk(new Date()), draft: null }; await loadPublic(); view = 'home'; renderClient(); };
   $('#app').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { admin.tab = b.dataset.tab; admin.draft = null; renderAdmin(); });
   ({ agenda: renderAgenda, retorno: renderRetorno, config: renderConfig })[admin.tab]();
 }
@@ -1244,12 +1256,12 @@ function renderConfig() {
     <form id="cf" class="stack" novalidate>
       <div class="card stack">
         <h3>Identidade</h3>
-        <label>Nome do salão<input id="cNome" maxlength="60" value="${esc(c.nome)}"></label>
-        <label>Frase curta<input id="cDesc" maxlength="90" value="${esc(c.descricao)}"></label>
-        <label>Endereço<input id="cEnd" maxlength="120" value="${esc(c.endereco)}"></label>
+        <label>Nome do salão<input id="cNome" maxlength="60" value="${esc(fv(c, 'nome'))}" placeholder="Preencha aqui o nome do salão"></label>
+        <label>Frase curta<input id="cDesc" maxlength="90" value="${esc(fv(c, 'descricao'))}" placeholder="Preencha aqui (ex.: Manicure e pedicure com hora marcada)"></label>
+        <label>Endereço<input id="cEnd" maxlength="120" value="${esc(fv(c, 'endereco'))}" placeholder="Preencha aqui (ex.: Rua das Flores, 100 · Centro)"></label>
         <div class="row">
-          <label>WhatsApp do salão<input id="cWa" type="tel" inputmode="tel" value="${esc(fmtPhone(c.whatsapp))}"></label>
-          <label>Instagram<input id="cIg" maxlength="40" value="${esc(c.instagram)}"></label>
+          <label>WhatsApp do salão<input id="cWa" type="tel" inputmode="tel" value="${esc(fmtPhone(c.whatsapp))}" placeholder="(DDD) 9 0000-0000"></label>
+          <label>Instagram<input id="cIg" maxlength="40" value="${esc(fv(c, 'instagram'))}" placeholder="@seuinstagram"></label>
         </div>
         <div class="stack" style="gap:6px">
           <span class="small" style="font-weight:500">Cor principal</span>
@@ -1297,11 +1309,11 @@ function renderConfig() {
 
       <div class="card stack">
         <h3>Sua página</h3>
-        <label>Seu nome (como as clientes te chamam)<input id="cProf" maxlength="40" value="${esc(c.profissional || '')}"></label>
-        <label>Sobre você<textarea id="cSobre" maxlength="600" style="min-height:110px">${esc(c.sobre || '')}</textarea></label>
+        <label>Seu nome (como as clientes te chamam)<input id="cProf" maxlength="40" value="${esc(fv(c, 'profissional'))}" placeholder="Preencha aqui o seu nome"></label>
+        <label>Sobre você<textarea id="cSobre" maxlength="600" style="min-height:110px"${fph('sobre')}>${esc(fv(c, 'sobre'))}</textarea></label>
         <span class="small" style="font-weight:500">Seus 3 diferenciais</span>
-        ${[0, 1, 2].map(i => `<input data-dif="${i}" maxlength="60" value="${esc((c.diferenciais || [])[i] || '')}" aria-label="Diferencial ${i + 1}">`).join('')}
-        <label>Formas de pagamento<input id="cPag" maxlength="80" value="${esc(c.pagamentos || '')}"></label>
+        ${[0, 1, 2].map(i => { const v = (c.diferenciais || [])[i] || '', d = DEFAULT_CONFIG.diferenciais[i]; return `<input data-dif="${i}" maxlength="60" value="${esc(isPH(v, d) ? '' : v)}" placeholder="${esc(d)}" aria-label="Diferencial ${i + 1}">`; }).join('')}
+        <label>Formas de pagamento<input id="cPag" maxlength="80" value="${esc(fv(c, 'pagamentos'))}" placeholder="Preencha aqui (ex.: Pix, dinheiro, débito e crédito)"></label>
         <span class="small" style="font-weight:500">Depoimentos de clientes (peça no WhatsApp e cole aqui)</span>
         ${[0, 1, 2].map(i => { const d = (c.depoimentos || [])[i] || {}; return `<div class="stack" style="gap:6px"><input data-dep="${i}" data-k="nome" maxlength="40" placeholder="Nome da cliente" value="${esc(d.nome || '')}" aria-label="Nome da cliente ${i + 1}"><textarea data-dep="${i}" data-k="texto" maxlength="220" placeholder="O que ela disse" aria-label="Depoimento ${i + 1}">${esc(d.texto || '')}</textarea></div>`; }).join('')}
         <p class="tip" style="margin:0">A primeira foto dos seus trabalhos vira a capa da página, e a segunda aparece ao lado do "Sobre você".</p>
@@ -1316,11 +1328,11 @@ function renderConfig() {
         </div>
         <div class="row">
           <label>Tipo da chave<select id="cPixTipo">${[['telefone', 'Celular'], ['cpf', 'CPF/CNPJ'], ['email', 'E-mail'], ['aleatoria', 'Aleatória']].map(([v, l]) => `<option value="${v}" ${c.pixTipo === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-          <label>Chave Pix<input id="cPix" maxlength="77" value="${esc(c.pixChave)}"></label>
+          <label>Chave Pix<input id="cPix" maxlength="77" value="${esc(c.pixChave)}" placeholder="Preencha aqui a sua chave Pix"></label>
         </div>
         <div class="row">
-          <label>Nome de quem recebe<input id="cPixNome" maxlength="25" value="${esc(c.pixNome)}"></label>
-          <label>Cidade<input id="cPixCid" maxlength="15" value="${esc(c.pixCidade)}"></label>
+          <label>Nome de quem recebe<input id="cPixNome" maxlength="25" value="${esc(c.pixNome)}" placeholder="Como aparece no banco"></label>
+          <label>Cidade<input id="cPixCid" maxlength="15" value="${esc(c.pixCidade)}" placeholder="Sua cidade"></label>
         </div>
         <p class="tip" style="margin:0">A cliente vê o QR Code e o "copia e cola" com o valor do sinal. Você confere o comprovante e marca "Sinal recebido" na agenda.</p>
         <label>Política de cancelamento<textarea id="cPol" maxlength="400">${esc(c.politica)}</textarea></label>
@@ -1351,8 +1363,7 @@ function renderConfig() {
 
       <div class="card stack">
         <h3>Acesso</h3>
-        <label>PIN da área da manicure<input id="cPin" inputmode="numeric" maxlength="12" value="${esc(c.pin)}"></label>
-        <p class="muted small" style="margin:0">Troque o PIN 1234 antes de divulgar o link. Neste aparelho você continua conectada até tocar em Sair.</p>
+        ${(() => { const a = admin.acesso || {}; return `<p class="muted small" style="margin:0">Você entrou como <b>${esc(a.nome || 'manicure')}</b>${a.validoAte ? `. Assinatura ativa até <b>${esc(a.validoAte)}</b>` : ''}. Neste aparelho você continua conectada até tocar em Sair.</p>`; })()}
         <label>Chamar de volta depois de<select id="cRet">${[7, 10, 14, 15, 21, 28, 30, 45].map(d => `<option value="${d}" ${d === Number(c.diasRetorno) ? 'selected' : ''}>${d} dias</option>`).join('')}</select></label>
         <p class="tip" style="margin:0">Dica: abra o link de agendamento no celular e use "Adicionar à tela de início". Fica um ícone igual a um app, sem baixar nada.</p>
       </div>
@@ -1364,7 +1375,7 @@ function renderConfig() {
     c.nome = $('#cNome').value.trim(); c.descricao = $('#cDesc').value.trim(); c.endereco = $('#cEnd').value.trim();
     c.whatsapp = digits($('#cWa').value); c.instagram = $('#cIg').value.trim(); c.cor = $('#cCor').value;
     c.almoco = [$('#cAl1').value, $('#cAl2').value]; c.passo = Number($('#cPasso').value); c.antecedenciaHoras = Number($('#cAnt').value);
-    c.diasAFrente = Number($('#cDias').value); c.pin = $('#cPin').value.trim();
+    c.diasAFrente = Number($('#cDias').value); delete c.pin;
     c.cobrarSinal = $('#cSinal').checked; c.sinalTipo = $('#cSinTipo').value; c.sinalValor = Number(String($('#cSinVal').value).replace(',', '.')) || 0;
     c.pixTipo = $('#cPixTipo').value; c.pixChave = $('#cPix').value.trim(); c.pixNome = $('#cPixNome').value.trim(); c.pixCidade = $('#cPixCid').value.trim();
     c.politica = $('#cPol').value.trim(); c.diasRetorno = Number($('#cRet').value);
@@ -1423,13 +1434,12 @@ function renderConfig() {
     if (c.servicos.some(s => !String(s.nome).trim())) return bad('Algum serviço está sem nome.');
     if (!c.horarios.some(h => h.aberto)) return bad('Marque pelo menos um dia de atendimento.');
     if (c.horarios.some(h => h.aberto && toMin(h.fim) <= toMin(h.ini))) return bad('Confira os horários: o fechamento precisa ser depois da abertura.');
-    if (String(c.pin).length < 4) return bad('Use um PIN com pelo menos 4 dígitos.');
     if (c.cobrarSinal && !c.pixChave) return bad('Informe a chave Pix ou desligue o sinal.');
     if (c.cobrarSinal && (!c.pixNome || !c.pixCidade)) return bad('Informe o nome de quem recebe e a cidade (o banco exige no Pix).');
     const btn = $('#cSave'); btn.disabled = true; btn.textContent = 'Salvando…';
     try {
       await call('adminSaveConfig', admin.pin, c);
-      admin.pin = c.pin; memo.set(c.pin); admin.draft = null; cfg = Object.assign({}, DEFAULT_CONFIG, c); applyBrand(cfg.cor);
+      admin.draft = null; cfg = Object.assign({}, DEFAULT_CONFIG, c); applyBrand(cfg.cor);
       toast('Salão atualizado'); renderAdmin();
     } catch (er) { bad(er.message); btn.disabled = false; btn.textContent = 'Salvar alterações'; }
   };
