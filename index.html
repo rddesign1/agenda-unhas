@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script src="/config.js"></script>
-<meta name="app-build" content="01/12 13:26">
+<meta name="app-build" content="01/12 13:43">
 <title>Agenda do Salão</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
@@ -572,7 +572,9 @@ function pixPayload(c, valor, txid) {
 const sinalDe = (c, preco) => { if (!c.cobrarSinal || !c.pixChave) return 0; const p = Number(preco) || 0; const v = Number(c.sinalValor) || 0; return Math.round((c.sinalTipo === 'fixo' ? Math.min(v, p) : p * v / 100) * 100) / 100; };
 async function copyText(text, el) { try { await navigator.clipboard.writeText(text); toast('Copiado'); } catch (e) { if (el) { el.focus(); el.select(); } toast('Selecione e copie o código'); } }
 function lightbox(src) { const d = document.createElement('div'); d.className = 'lightbox'; d.setAttribute('role', 'dialog'); const i = document.createElement('img'); i.src = src; i.alt = 'Foto do trabalho'; d.appendChild(i); d.onclick = () => d.remove(); document.body.appendChild(d); }
-const PINKEY = 'agenda-sessao';
+// Cada salão tem seu próprio link (agendaunhas.vercel.app/nome); config.js define window.APP_SALAO.
+const NS = (typeof window !== 'undefined' && window.APP_SALAO) ? window.APP_SALAO + ':' : '';
+const PINKEY = NS + 'agenda-sessao';
 const memo = { get() { try { return localStorage.getItem(PINKEY); } catch (e) { return null; } }, set(v) { try { v ? localStorage.setItem(PINKEY, v) : localStorage.removeItem(PINKEY); } catch (e) {} } };
 const initials = n => String(n || '?').split(/\s+/).filter(w => /^\p{L}/u.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 
@@ -686,7 +688,7 @@ function nextDays() {
 }
 
 /* ====== Tela da cliente ====== */
-const PUBKEY = 'agenda-pub-v1';
+const PUBKEY = NS + 'agenda-pub-v1';
 function usePublic(r) {
   cfg = Object.assign({}, DEFAULT_CONFIG, r.config || {}); busy = r.busy || []; fotos = r.fotos || [];
   applyBrand(cfg.cor); document.title = cfg.nome || 'Agenda';
@@ -750,7 +752,7 @@ const sess = {
 };
 let me = null, mine = [], view = 'home', step = 1, lastDone = null;
 
-const MINEKEY = 'agenda-mine-v1';
+const MINEKEY = NS + 'agenda-mine-v1';
 function cachedMine() {
   if (!me || !IS_LIVE) return;
   try { const c = JSON.parse(localStorage.getItem(MINEKEY)); if (c && c.tel === me.tel) mine = c.list || []; } catch (e) {}
