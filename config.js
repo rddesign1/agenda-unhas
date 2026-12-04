@@ -4,6 +4,7 @@
 // e cole a URL /exec da planilha dela. Salve (Commit) e em 1 minuto o link funciona.
 var SALOES = {
   'modelo': 'https://script.google.com/macros/s/AKfycbypHDnIbc20Z6XzcYAjRhKbMWzBRMVMsWIzDHcU5ty4u3l9yFiLGtovOsnqDN5sdDyUHw/exec',
+  'alessandra': 'https://script.google.com/macros/s/AKfycbzfRlJ0aeQ_g6cASVHtjsuAYa_G5P9wAyC31P15-cZwqI0AF3rOvXOQqc3w3mqIXqrM/exec',
   'demo': '' // sem planilha: modo demonstração, nada é salvo de verdade
 };
 

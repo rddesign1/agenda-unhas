@@ -468,6 +468,31 @@ function prepararModelo() {
   return 'Pronto: app em branco. Os dados antigos estão nas abas ocultas "Backup ... ' + quando + '".';
 }
 
+/* ---------- Trazer de volta os dados guardados por prepararModelo ----------
+ * Use numa CÓPIA da planilha modelo, para montar o app de uma cliente que já tinha dados.
+ * Para cada aba (Config, Fotos, Agendamentos) pega o backup mais recente que tem conteúdo,
+ * coloca no lugar da aba atual e esconde a aba atual com o nome "Antes ...". Não apaga nada.
+ */
+function restaurarBackup() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const quando = Utilities.formatDate(new Date(), TZ, 'dd-MM HH.mm');
+  const feitos = [];
+  ['Config', 'Fotos', 'Agendamentos'].forEach(function (n) {
+    const backups = ss.getSheets().filter(function (sh) { return sh.getName().indexOf('Backup ' + n + ' ') === 0; });
+    const bk = backups.reverse().filter(function (sh) {
+      return n === 'Config' ? sh.getRange('A1').getValue() !== '' : sh.getLastRow() > 1;
+    })[0];
+    if (!bk) return;
+    const atual = ss.getSheetByName(n);
+    if (atual) { atual.setName('Antes ' + n + ' ' + quando); atual.hideSheet(); }
+    bk.setName(n);
+    bk.showSheet();
+    feitos.push(n);
+  });
+  if (!feitos.length) throw new Error('Não achei nenhuma aba "Backup ..." com dados nesta planilha.');
+  return 'Pronto: voltaram ' + feitos.join(', ') + '.';
+}
+
 // Rode esta função uma vez no editor para autorizar o envio do WhatsApp.
 function autorizarWhats() {
   ScriptApp.getProjectTriggers();
