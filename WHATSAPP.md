@@ -5,7 +5,46 @@ Quando estiver ligado, a cliente recebe duas mensagens pelo número do salão:
 1. **Confirmação**, na hora em que agenda.
 2. **Lembrete**, umas 24 horas antes do horário (a planilha confere de hora em hora).
 
-O envio usa a **API oficial do WhatsApp (Meta)**, então o número não corre risco de bloqueio. A coluna `whatsapp` da aba Agendamentos mostra o que foi enviado e quando.
+A coluna `whatsapp` da aba Agendamentos mostra o que foi enviado e quando.
+
+O app tem dois serviços de envio. Escolha em **Sou a manicure > Meu salão > WhatsApp automático > Serviço de envio**:
+
+- **Z-API** (recomendado agora): usa um WhatsApp comum conectado por QR code. Não precisa de cartão na Meta nem de modelos aprovados.
+- **Meta (API oficial)**: sem risco de bloqueio, mas precisa de número brasileiro próprio e cartão na Meta. Guia mais abaixo.
+
+## Z-API (Omni)
+
+**Atenção:** a Z-API usa o WhatsApp "comum" (o mesmo do celular), que não é oficial. O WhatsApp pode **banir o número**, principalmente se mandar muita mensagem para quem não tem o número salvo. Por isso **não use o seu WhatsApp pessoal**: use um chip só para o app (pode ser pré-pago) com o WhatsApp ou WhatsApp Business instalado num celular que fique ligado à internet.
+
+### 1. Conectar o WhatsApp ao canal
+No painel da Z-API, abra o canal e leia o **QR code** com o celular do chip do app (WhatsApp > Aparelhos conectados > Conectar um aparelho). Enquanto o canal estiver desconectado, nada é enviado.
+
+### 2. Atualizar o código da planilha (uma vez)
+Abra a planilha > **Extensões > Apps Script**, apague o código antigo do `Code.gs`, cole o novo (`apps-script/Code.gs` deste repositório) e salve. Depois **Implantar > Gerenciar implantações > lápis > Versão: Nova versão > Implantar** (a URL não muda). Na primeira vez, rode a função `autorizarWhats` no editor e aceite as permissões.
+
+### 3. Ligar no app
+Em **Sou a manicure > Meu salão > WhatsApp automático**:
+1. Em **Serviço de envio**, escolha **Z-API**.
+2. Cole o **ID do canal** e o **token (Secret Key)** que a Z-API mostrou.
+3. Marque **Enviar confirmação e lembrete automaticamente** e toque em **Salvar WhatsApp**.
+4. Digite um WhatsApp em **Enviar teste para** e toque em **Enviar teste**.
+
+O token fica guardado só no Google (nas propriedades do script). Não aparece para as clientes e não vai para o GitHub.
+
+### Mensagens enviadas
+- Confirmação: "Olá, Ana! Seu horário de Manicure está confirmado para 28/11 às 14:00, no Studio X. Se precisar remarcar, é só responder esta mensagem."
+- Lembrete: "Oi, Ana! Passando para lembrar do seu horário de Manicure amanhã, 28/11, às 14:00, no Studio X. Até lá!"
+
+### Erros comuns (Z-API)
+- *Desconectado*: leia o QR code de novo no painel da Z-API.
+- *Não aceitou o token*: copie de novo a Secret Key do painel.
+- *Canal não encontrado*: confira o ID do canal.
+
+---
+
+# Meta (API oficial do WhatsApp)
+
+O envio pela Meta não corre risco de bloqueio, mas precisa de número brasileiro e cartão.
 
 ## Quanto custa
 - **Fase de teste: grátis.** A Meta dá um número de teste que pode mandar mensagens para até 5 números cadastrados por você.
@@ -39,7 +78,7 @@ As variáveis são preenchidas sozinhas: {{1}} primeiro nome da cliente, {{2}} s
 
 ### 4. Ligar no app
 No app, entre em **Sou a manicure > Meu salão > WhatsApp automático**:
-1. Cole o **ID do número de telefone** e o **token**.
+1. Em **Serviço de envio**, escolha **Meta**. Cole o **ID do número de telefone** e o **token**.
 2. Marque **Enviar confirmação e lembrete automaticamente** e toque em **Salvar WhatsApp**.
 3. Digite o seu WhatsApp em **Enviar teste para** e toque em **Enviar teste**. Deve chegar a mensagem de confirmação.
 

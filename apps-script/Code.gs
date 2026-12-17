@@ -358,45 +358,91 @@ function adminRemovePhoto(pin, id) {
   return { ok: true, fotos: fotos_() };
 }
 
-/* ---------- WhatsApp automático (API oficial da Meta / WhatsApp Cloud API) ----------
- * O token e o ID do número ficam nas Propriedades do script (nunca na aba Config, que é pública).
- * As mensagens usam modelos aprovados no WhatsApp Manager:
- *   confirmacao_agendamento e lembrete_agendamento (idioma pt_BR), com 5 variáveis:
- *   {{1}} nome da cliente, {{2}} serviço, {{3}} data, {{4}} horário, {{5}} nome do salão.
+/* ---------- WhatsApp automático ----------
+ * Dois serviços de envio, escolhidos no painel (Meu salão > WhatsApp automático):
+ *  - 'zapi' (Z-API Omni, WhatsApp comum conectado por QR code): manda texto livre.
+ *    Propriedades: ZAPI_CANAL (ID do canal) e ZAPI_TOKEN (Secret Key).
+ *  - 'meta' (API oficial da Meta / WhatsApp Cloud API): usa modelos aprovados no WhatsApp Manager,
+ *    confirmacao_agendamento e lembrete_agendamento (pt_BR), com 5 variáveis:
+ *    {{1}} nome da cliente, {{2}} serviço, {{3}} data, {{4}} horário, {{5}} nome do salão.
+ *    Propriedades: WA_PHONE_ID e WA_TOKEN.
+ * Tokens ficam só nas Propriedades do script (nunca na aba Config, que é pública, nem no código).
  */
 const WA_API = 'https://graph.facebook.com/v21.0/';
+const ZAPI_API = 'https://api.omni.z-api.io/v1/channels/';
 const WA_TPL = { confirmacao: 'confirmacao_agendamento', lembrete: 'lembrete_agendamento' };
 const LEMBRETE_HORAS = 24;
 
 function waProps_() { return PropertiesService.getScriptProperties(); }
-function waOn_() { const p = waProps_(); return p.getProperty('WA_ATIVO') === '1' && !!p.getProperty('WA_TOKEN') && !!p.getProperty('WA_PHONE_ID'); }
+// Sem escolha salva, continua na Meta (como era antes da Z-API).
+function waProv_(p) { return (p || waProps_()).getProperty('WA_PROVEDOR') === 'zapi' ? 'zapi' : 'meta'; }
+function waConf_(p, prov) {
+  return prov === 'zapi' ? !!p.getProperty('ZAPI_TOKEN') && !!p.getProperty('ZAPI_CANAL')
+    : !!p.getProperty('WA_TOKEN') && !!p.getProperty('WA_PHONE_ID');
+}
+function waOn_() { const p = waProps_(); return p.getProperty('WA_ATIVO') === '1' && waConf_(p, waProv_(p)); }
 function waStatus_() {
-  const p = waProps_();
-  return { ativo: p.getProperty('WA_ATIVO') === '1', configurado: !!p.getProperty('WA_TOKEN') && !!p.getProperty('WA_PHONE_ID'),
-    phoneId: p.getProperty('WA_PHONE_ID') || '', ultimoErro: p.getProperty('WA_ULTIMO_ERRO') || '' };
+  const p = waProps_(), prov = waProv_(p);
+  return { ativo: p.getProperty('WA_ATIVO') === '1', provedor: prov, configurado: waConf_(p, prov),
+    metaConfigurado: waConf_(p, 'meta'), zapiConfigurado: waConf_(p, 'zapi'),
+    phoneId: p.getProperty('WA_PHONE_ID') || '', canal: p.getProperty('ZAPI_CANAL') || '',
+    ultimoErro: p.getProperty('WA_ULTIMO_ERRO') || '' };
 }
 function waPhone_(tel) { const t = String(tel || '').replace(/\D/g, ''); return t.length <= 11 ? '55' + t : t; }
 function waDate_(d) { const p = String(d).split('-'); return p[2] + '/' + p[1]; }
 
+// Texto livre (Z-API), com as mesmas palavras dos modelos da Meta.
+function waTexto_(tipo, v) {
+  return tipo === 'lembrete'
+    ? 'Oi, ' + v[0] + '! Passando para lembrar do seu horário de ' + v[1] + ' amanhã, ' + v[2] + ', às ' + v[3] + ', no ' + v[4] + '. Até lá!'
+    : 'Olá, ' + v[0] + '! Seu horário de ' + v[1] + ' está confirmado para ' + v[2] + ' às ' + v[3] + ', no ' + v[4] + '. Se precisar remarcar, é só responder esta mensagem.';
+}
+
 function waSend_(tipo, b) {
-  const p = waProps_();
+  const p = waProps_(), prov = waProv_(p);
   const cfg = getConfig_() || {};
-  const vars = [String(b.cliente || '').split(' ')[0] || 'cliente', b.servico || 'atendimento', waDate_(b.data), b.hora, cfg.nome || 'o salão'];
-  const body = {
-    messaging_product: 'whatsapp', to: waPhone_(b.telefone), type: 'template',
-    template: { name: WA_TPL[tipo], language: { code: 'pt_BR' },
-      components: [{ type: 'body', parameters: vars.map(function (v) { return { type: 'text', text: String(v).slice(0, 60) }; }) }] }
-  };
-  const r = UrlFetchApp.fetch(WA_API + p.getProperty('WA_PHONE_ID') + '/messages', {
-    method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true,
-    headers: { Authorization: 'Bearer ' + p.getProperty('WA_TOKEN') }
-  });
-  const code = r.getResponseCode();
+  const vars = [String(b.cliente || '').split(' ')[0] || 'cliente', b.servico || 'atendimento', waDate_(b.data), b.hora, cfg.nome || 'o salão']
+    .map(function (v) { return String(v).slice(0, 60); });
+  let url, body, token;
+  if (prov === 'zapi') {
+    url = ZAPI_API + encodeURIComponent(p.getProperty('ZAPI_CANAL')) + '/messages';
+    token = p.getProperty('ZAPI_TOKEN');
+    body = { recipient: { identifier: waPhone_(b.telefone) }, content: { type: 'TEXT', body: { message: waTexto_(tipo, vars) } } };
+  } else {
+    url = WA_API + p.getProperty('WA_PHONE_ID') + '/messages';
+    token = p.getProperty('WA_TOKEN');
+    body = {
+      messaging_product: 'whatsapp', to: waPhone_(b.telefone), type: 'template',
+      template: { name: WA_TPL[tipo], language: { code: 'pt_BR' },
+        components: [{ type: 'body', parameters: vars.map(function (v) { return { type: 'text', text: v }; }) }] }
+    };
+  }
+  let code = 0, txt = '';
+  try {
+    const r = UrlFetchApp.fetch(url, {
+      method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + token }
+    });
+    code = r.getResponseCode(); txt = r.getContentText();
+  } catch (e) { txt = String(e.message || e); }
   if (code >= 200 && code < 300) { p.deleteProperty('WA_ULTIMO_ERRO'); return tipo + ' ' + Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm'); }
-  let msg = 'Erro ' + code;
-  try { msg = JSON.parse(r.getContentText()).error.message || msg; } catch (e) {}
+  const msg = waErro_(prov, code, txt);
   p.setProperty('WA_ULTIMO_ERRO', Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm') + ': ' + msg);
-  return 'falhou: ' + msg.slice(0, 80);
+  return 'falhou: ' + msg.slice(0, 120);
+}
+
+// Traduz os erros mais comuns para português.
+function waErro_(prov, code, txt) {
+  let j = {};
+  try { j = JSON.parse(txt) || {}; } catch (e) {}
+  if (prov === 'meta') return (j.error && j.error.message) || ('Erro ' + code + (txt && !code ? ': ' + txt : ''));
+  const det = j.subCode || j.error || j.code || '';
+  if (/CHANNEL_DISCONNECTED/.test(txt)) return 'o WhatsApp do canal está desconectado. Leia o QR code no painel da Z-API e tente de novo.';
+  if (code === 401) return 'a Z-API não aceitou o token (Secret Key). Confira se copiou certo.';
+  if (code === 403) return 'a Z-API recusou o envio (' + (det || 'sem permissão') + '). Confira se o plano/canal está ativo.';
+  if (code === 404) return 'canal não encontrado na Z-API. Confira o ID do canal.';
+  if (code === 429) return 'limite de envios da Z-API atingido por hoje.';
+  return 'Erro ' + (code || '') + ' na Z-API' + (j.message ? ': ' + j.message : det ? ': ' + det : txt && !code ? ': ' + txt : '');
 }
 
 function waMark_(id, txt) {
@@ -428,10 +474,14 @@ function adminSetWhats(pin, w) {
   checkPin_(pin);
   w = w || {};
   const p = waProps_();
+  if (w.provedor === 'zapi' || w.provedor === 'meta') p.setProperty('WA_PROVEDOR', w.provedor);
   if (w.phoneId !== undefined) { const id = String(w.phoneId).replace(/\D/g, ''); id ? p.setProperty('WA_PHONE_ID', id) : p.deleteProperty('WA_PHONE_ID'); }
   if (w.token) p.setProperty('WA_TOKEN', String(w.token).trim());
   if (w.apagarToken) p.deleteProperty('WA_TOKEN');
+  if (w.canal !== undefined) { const c = String(w.canal).replace(/[^0-9A-Za-z_-]/g, ''); c ? p.setProperty('ZAPI_CANAL', c) : p.deleteProperty('ZAPI_CANAL'); }
+  if (w.zapiToken) p.setProperty('ZAPI_TOKEN', String(w.zapiToken).trim());
   if (w.ativo !== undefined) p.setProperty('WA_ATIVO', w.ativo ? '1' : '0');
+  p.deleteProperty('WA_ULTIMO_ERRO');
   waTrigger_(waOn_());
   return waStatus_();
 }
@@ -439,7 +489,7 @@ function adminSetWhats(pin, w) {
 function adminTestWhats(pin, tel) {
   checkPin_(pin);
   const p = waProps_();
-  if (!p.getProperty('WA_TOKEN') || !p.getProperty('WA_PHONE_ID')) throw new Error('Preencha o ID do número e o token primeiro.');
+  if (!waConf_(p, waProv_(p))) throw new Error(waProv_(p) === 'zapi' ? 'Preencha o ID do canal e o token da Z-API e salve primeiro.' : 'Preencha o ID do número e o token primeiro.');
   const t = String(tel || '').replace(/\D/g, '');
   if (t.length < 10) throw new Error('Digite um WhatsApp com DDD para o teste.');
   const amanha = Utilities.formatDate(new Date(Date.now() + 864e5), TZ, 'yyyy-MM-dd');
@@ -496,6 +546,6 @@ function restaurarBackup() {
 // Rode esta função uma vez no editor para autorizar o envio do WhatsApp.
 function autorizarWhats() {
   ScriptApp.getProjectTriggers();
-  UrlFetchApp.fetch('https://graph.facebook.com/', { muteHttpExceptions: true });
+  UrlFetchApp.fetch('https://api.omni.z-api.io/', { muteHttpExceptions: true });
   return 'ok';
 }
