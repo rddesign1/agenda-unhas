@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script src="/config.js"></script>
-<meta name="app-build" content="01/12 13:43">
+<meta name="app-build" content="17/12 16:49">
 <title>Agenda do Salão</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
@@ -1345,8 +1345,18 @@ function renderConfig() {
         <h3>WhatsApp automático</h3>
         ${(() => { const w = admin.whats || {}; return `
         <p class="muted small" style="margin:0">${w.ativo && w.configurado ? '<b style="color:var(--brand)">Ligado.</b> A cliente recebe a confirmação ao agendar e um lembrete 24 horas antes.' : 'Desligado. Quando ligar, a cliente recebe a confirmação ao agendar e um lembrete 24 horas antes, pelo número do salão.'}</p>
-        <label>ID do número de telefone<input id="waPid" inputmode="numeric" maxlength="24" value="${esc(w.phoneId || '')}" placeholder="Copie do painel da Meta"></label>
-        <label>Token de acesso<input id="waTok" type="password" autocomplete="off" placeholder="${w.configurado ? 'Já salvo. Cole outro só se quiser trocar' : 'Cole o token da Meta aqui'}"></label>
+        <label>Serviço de envio<select id="waProv">
+          <option value="zapi" ${w.provedor === 'zapi' ? 'selected' : ''}>Z-API</option>
+          <option value="meta" ${w.provedor !== 'zapi' ? 'selected' : ''}>Meta (direto)</option>
+        </select></label>
+        <div class="stack" data-prov="zapi" ${w.provedor === 'zapi' ? '' : 'hidden'}>
+          <label>ID do canal<input id="waCanal" maxlength="64" autocomplete="off" value="${esc(w.canal || '')}" placeholder="Copie do painel da Z-API"></label>
+          <label>Token (Secret Key)<input id="waZtok" type="password" autocomplete="off" placeholder="${w.zapiConfigurado ? 'Já salvo. Cole outro só se quiser trocar' : 'Cole o token da Z-API aqui'}"></label>
+        </div>
+        <div class="stack" data-prov="meta" ${w.provedor === 'zapi' ? 'hidden' : ''}>
+          <label>ID do número de telefone<input id="waPid" inputmode="numeric" maxlength="24" value="${esc(w.phoneId || '')}" placeholder="Copie do painel da Meta"></label>
+          <label>Token de acesso<input id="waTok" type="password" autocomplete="off" placeholder="${w.metaConfigurado || (w.configurado && w.provedor !== 'zapi') ? 'Já salvo. Cole outro só se quiser trocar' : 'Cole o token da Meta aqui'}"></label>
+        </div>
         <label class="toggle"><input type="checkbox" id="waOn" ${w.ativo ? 'checked' : ''}>Enviar confirmação e lembrete automaticamente</label>
         <button type="button" class="btn ghost sm" id="waSave">Salvar WhatsApp</button>
         <div class="row" style="align-items:end">
@@ -1418,11 +1428,13 @@ function renderConfig() {
   $('#waSave').onclick = async () => {
     sync();
     try {
-      const tok = $('#waTok').value.trim();
-      admin.whats = await call('adminSetWhats', admin.pin, Object.assign({ phoneId: $('#waPid').value.trim(), ativo: $('#waOn').checked }, tok ? { token: tok } : {}));
+      const tok = $('#waTok').value.trim(), ztok = $('#waZtok').value.trim();
+      admin.whats = await call('adminSetWhats', admin.pin, Object.assign({ provedor: $('#waProv').value, phoneId: $('#waPid').value.trim(), canal: $('#waCanal').value.trim(), ativo: $('#waOn').checked },
+        tok ? { token: tok } : {}, ztok ? { zapiToken: ztok } : {}));
       renderConfig(); toast(admin.whats.ativo && admin.whats.configurado ? 'WhatsApp ligado' : 'WhatsApp salvo');
     } catch (e) { toast(e.message); }
   };
+  $('#waProv').onchange = () => { document.querySelectorAll('[data-prov]').forEach(el => { el.hidden = el.dataset.prov !== $('#waProv').value; }); };
   $('#waTest').onclick = async () => {
     sync();
     try { await call('adminTestWhats', admin.pin, $('#waTel').value); toast('Mensagem de teste enviada'); }
