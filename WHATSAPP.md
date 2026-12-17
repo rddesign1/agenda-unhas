@@ -7,37 +7,47 @@ Quando estiver ligado, a cliente recebe duas mensagens pelo número do salão:
 
 A coluna `whatsapp` da aba Agendamentos mostra o que foi enviado e quando.
 
-O app tem dois serviços de envio. Escolha em **Sou a manicure > Meu salão > WhatsApp automático > Serviço de envio**:
+O app tem dois jeitos de enviar. Escolha em **Sou a manicure > Meu salão > WhatsApp automático > Serviço de envio**:
 
-- **Z-API** (recomendado agora): usa um WhatsApp comum conectado por QR code. Não precisa de cartão na Meta nem de modelos aprovados.
-- **Meta (API oficial)**: sem risco de bloqueio, mas precisa de número brasileiro próprio e cartão na Meta. Guia mais abaixo.
+- **Z-API** (o que está em uso): a Z-API conecta o número à API oficial da Meta (modo Coexistência, o número continua no app WhatsApp Business do celular). Não tem risco de bloqueio.
+- **Meta (direto)**: a mesma API oficial, configurada direto no painel de desenvolvedor da Meta. Guia mais abaixo.
+
+Nos dois casos a Meta só deixa mandar mensagem para quem não falou com o salão nas últimas 24 horas usando **modelos aprovados** (templates). A Meta cobra alguns centavos por mensagem de modelo de Utilidade.
 
 ## Z-API (Omni)
 
-**Atenção:** a Z-API usa o WhatsApp "comum" (o mesmo do celular), que não é oficial. O WhatsApp pode **banir o número**, principalmente se mandar muita mensagem para quem não tem o número salvo. Por isso **não use o seu WhatsApp pessoal**: use um chip só para o app (pode ser pré-pago) com o WhatsApp ou WhatsApp Business instalado num celular que fique ligado à internet.
+### 1. Canal conectado
+Em **Conexões**, o canal precisa aparecer como **Conectado**. Copie o **ID do canal** e o **token** (Secret Key).
 
-### 1. Conectar o WhatsApp ao canal
-No painel da Z-API, abra o canal e leia o **QR code** com o celular do chip do app (WhatsApp > Aparelhos conectados > Conectar um aparelho). Enquanto o canal estiver desconectado, nada é enviado.
+### 2. Criar os 2 modelos
+Em **Mensageria > Templates > Adicionar template**. Categoria **Utilidade**, idioma **Português (BR)**, variáveis numeradas ({{1}}, {{2}}...).
 
-### 2. Atualizar o código da planilha (uma vez)
+**Nome:** `confirmacao_agendamento`
+
+> Olá, {{1}}! Seu horário de {{2}} está confirmado para {{3}} às {{4}}, no {{5}}. Se precisar remarcar, é só responder esta mensagem.
+
+**Nome:** `lembrete_agendamento`
+
+> Oi, {{1}}! Passando para lembrar do seu horário de {{2}} amanhã, {{3}}, às {{4}}, no {{5}}. Até lá!
+
+Exemplos para as variáveis: Ana, Manicure, 28/11, 14:00, Studio Bella. Espere o status ficar **Aprovado**.
+
+### 3. Atualizar o código da planilha (uma vez)
 Abra a planilha > **Extensões > Apps Script**, apague o código antigo do `Code.gs`, cole o novo (`apps-script/Code.gs` deste repositório) e salve. Depois **Implantar > Gerenciar implantações > lápis > Versão: Nova versão > Implantar** (a URL não muda). Na primeira vez, rode a função `autorizarWhats` no editor e aceite as permissões.
 
-### 3. Ligar no app
+### 4. Ligar no app
 Em **Sou a manicure > Meu salão > WhatsApp automático**:
 1. Em **Serviço de envio**, escolha **Z-API**.
-2. Cole o **ID do canal** e o **token (Secret Key)** que a Z-API mostrou.
+2. Cole o **ID do canal** e o **token (Secret Key)**.
 3. Marque **Enviar confirmação e lembrete automaticamente** e toque em **Salvar WhatsApp**.
 4. Digite um WhatsApp em **Enviar teste para** e toque em **Enviar teste**.
 
 O token fica guardado só no Google (nas propriedades do script). Não aparece para as clientes e não vai para o GitHub.
 
-### Mensagens enviadas
-- Confirmação: "Olá, Ana! Seu horário de Manicure está confirmado para 28/11 às 14:00, no Studio X. Se precisar remarcar, é só responder esta mensagem."
-- Lembrete: "Oi, Ana! Passando para lembrar do seu horário de Manicure amanhã, 28/11, às 14:00, no Studio X. Até lá!"
-
 ### Erros comuns (Z-API)
-- *Desconectado*: leia o QR code de novo no painel da Z-API.
-- *Não aceitou o token*: copie de novo a Secret Key do painel.
+- *Desconectado*: reconecte o canal em Conexões.
+- *A Meta recusou o modelo*: o modelo ainda não foi aprovado, o nome está diferente ou falta variável.
+- *Não aceitou o token*: copie de novo a Secret Key.
 - *Canal não encontrado*: confira o ID do canal.
 
 ---

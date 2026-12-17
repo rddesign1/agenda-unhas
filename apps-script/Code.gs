@@ -360,12 +360,10 @@ function adminRemovePhoto(pin, id) {
 
 /* ---------- WhatsApp automático ----------
  * Dois serviços de envio, escolhidos no painel (Meu salão > WhatsApp automático):
- *  - 'zapi' (Z-API Omni, WhatsApp comum conectado por QR code): manda texto livre.
- *    Propriedades: ZAPI_CANAL (ID do canal) e ZAPI_TOKEN (Secret Key).
- *  - 'meta' (API oficial da Meta / WhatsApp Cloud API): usa modelos aprovados no WhatsApp Manager,
- *    confirmacao_agendamento e lembrete_agendamento (pt_BR), com 5 variáveis:
- *    {{1}} nome da cliente, {{2}} serviço, {{3}} data, {{4}} horário, {{5}} nome do salão.
- *    Propriedades: WA_PHONE_ID e WA_TOKEN.
+ *  - 'zapi' (Z-API Omni, canal Meta Cloud API): Propriedades ZAPI_CANAL (ID do canal) e ZAPI_TOKEN (Secret Key).
+ *  - 'meta' (direto na Meta / WhatsApp Cloud API): Propriedades WA_PHONE_ID e WA_TOKEN.
+ * Nos dois casos usa modelos aprovados: confirmacao_agendamento e lembrete_agendamento (pt_BR,
+ * categoria Utilidade), com 5 variáveis: {{1}} nome da cliente, {{2}} serviço, {{3}} data, {{4}} horário, {{5}} nome do salão.
  * Tokens ficam só nas Propriedades do script (nunca na aba Config, que é pública, nem no código).
  */
 const WA_API = 'https://graph.facebook.com/v21.0/';
@@ -391,13 +389,6 @@ function waStatus_() {
 function waPhone_(tel) { const t = String(tel || '').replace(/\D/g, ''); return t.length <= 11 ? '55' + t : t; }
 function waDate_(d) { const p = String(d).split('-'); return p[2] + '/' + p[1]; }
 
-// Texto livre (Z-API), com as mesmas palavras dos modelos da Meta.
-function waTexto_(tipo, v) {
-  return tipo === 'lembrete'
-    ? 'Oi, ' + v[0] + '! Passando para lembrar do seu horário de ' + v[1] + ' amanhã, ' + v[2] + ', às ' + v[3] + ', no ' + v[4] + '. Até lá!'
-    : 'Olá, ' + v[0] + '! Seu horário de ' + v[1] + ' está confirmado para ' + v[2] + ' às ' + v[3] + ', no ' + v[4] + '. Se precisar remarcar, é só responder esta mensagem.';
-}
-
 function waSend_(tipo, b) {
   const p = waProps_(), prov = waProv_(p);
   const cfg = getConfig_() || {};
@@ -407,7 +398,10 @@ function waSend_(tipo, b) {
   if (prov === 'zapi') {
     url = ZAPI_API + encodeURIComponent(p.getProperty('ZAPI_CANAL')) + '/messages';
     token = p.getProperty('ZAPI_TOKEN');
-    body = { recipient: { identifier: waPhone_(b.telefone) }, content: { type: 'TEXT', body: { message: waTexto_(tipo, vars) } } };
+    // Canal oficial da Meta pela Z-API: fora da janela de 24h só sai modelo aprovado (mesmos nomes da Meta).
+    body = { recipient: { identifier: waPhone_(b.telefone) }, content: { type: 'TEMPLATE', attachments: [{ template: {
+      name: WA_TPL[tipo], language: { policy: 'deterministic', code: 'pt_BR' },
+      components: [{ type: 'body', parameters: vars.map(function (v) { return { type: 'text', text: v }; }) }] } }] } };
   } else {
     url = WA_API + p.getProperty('WA_PHONE_ID') + '/messages';
     token = p.getProperty('WA_TOKEN');
@@ -437,7 +431,8 @@ function waErro_(prov, code, txt) {
   try { j = JSON.parse(txt) || {}; } catch (e) {}
   if (prov === 'meta') return (j.error && j.error.message) || ('Erro ' + code + (txt && !code ? ': ' + txt : ''));
   const det = j.subCode || j.error || j.code || '';
-  if (/CHANNEL_DISCONNECTED/.test(txt)) return 'o WhatsApp do canal está desconectado. Leia o QR code no painel da Z-API e tente de novo.';
+  if (/CHANNEL_DISCONNECTED/.test(txt)) return 'o canal da Z-API está desconectado. Reconecte no painel da Z-API (Conexões) e tente de novo.';
+  if (code === 422 && !j.subCode) return 'a Meta recusou o modelo (ainda não aprovado, nome diferente ou número de variáveis errado). Confira em Templates no painel da Z-API.';
   if (code === 401) return 'a Z-API não aceitou o token (Secret Key). Confira se copiou certo.';
   if (code === 403) return 'a Z-API recusou o envio (' + (det || 'sem permissão') + '). Confira se o plano/canal está ativo.';
   if (code === 404) return 'canal não encontrado na Z-API. Confira o ID do canal.';

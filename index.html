@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script src="/config.js"></script>
-<meta name="app-build" content="17/12 16:22">
+<meta name="app-build" content="17/12 16:49">
 <title>Agenda do Salão</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
@@ -1346,8 +1346,8 @@ function renderConfig() {
         ${(() => { const w = admin.whats || {}; return `
         <p class="muted small" style="margin:0">${w.ativo && w.configurado ? '<b style="color:var(--brand)">Ligado.</b> A cliente recebe a confirmação ao agendar e um lembrete 24 horas antes.' : 'Desligado. Quando ligar, a cliente recebe a confirmação ao agendar e um lembrete 24 horas antes, pelo número do salão.'}</p>
         <label>Serviço de envio<select id="waProv">
-          <option value="zapi" ${w.provedor === 'zapi' ? 'selected' : ''}>Z-API (WhatsApp conectado por QR code)</option>
-          <option value="meta" ${w.provedor !== 'zapi' ? 'selected' : ''}>Meta (API oficial do WhatsApp)</option>
+          <option value="zapi" ${w.provedor === 'zapi' ? 'selected' : ''}>Z-API</option>
+          <option value="meta" ${w.provedor !== 'zapi' ? 'selected' : ''}>Meta (direto)</option>
         </select></label>
         <div class="stack" data-prov="zapi" ${w.provedor === 'zapi' ? '' : 'hidden'}>
           <label>ID do canal<input id="waCanal" maxlength="64" autocomplete="off" value="${esc(w.canal || '')}" placeholder="Copie do painel da Z-API"></label>
